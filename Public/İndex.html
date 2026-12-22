@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Karanlık Orman</title>
+    <style>
+        body { margin: 0; background: #0b0f19; color: #fff; font-family: sans-serif; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100vh; touch-action: none; -webkit-tap-highlight-color: transparent; }
+        #gameCanvas { border: 2px solid #334155; background: #0c1424; box-shadow: 0 0 20px rgba(0,0,0,0.8); max-width: 100vw; max-height: 80vh; }
+        #ui { position: absolute; top: 10px; text-align: center; pointer-events: none; }
+        #mobileControls { position: absolute; bottom: 20px; width: 100%; display: flex; justify-content: space-around; max-width: 600px; padding: 0 20px; box-sizing: border-box; }
+        .control-btn { width: 70px; height: 70px; background: rgba(51, 65, 85, 0.7); border: 1px solid #64748b; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; color: #f8fafc; font-size: 1.2rem; user-select: none; }
+        .control-btn:active { background: rgba(99, 102, 241, 0.5); border-color: #6366f1; }
+        #actionBtn { width: 90px; height: 90px; background: rgba(220, 38, 38, 0.3); border-color: #f87171; }
+        #actionBtn:active { background: rgba(220, 38, 38, 0.7); }
+    </style>
+</head>
+<body>
+    <div id="ui">
+        <h1 style="margin:0; font-size: 1.5rem; color: #818cf8;">Karanlık Orman</h1>
+        <p id="status" style="margin: 5px 0 0; color: #94a3b8;">Odaya bağlanıyor...</p>
+    </div>
+    <canvas id="gameCanvas" width="800" height="600"></canvas>
+    
+    <div id="mobileControls">
+        <div class="control-btn" ontouchstart="move('up')" ontouchend="stop('up')">▲</div>
+        <div class="control-btn" ontouchstart="move('down')" ontouchend="stop('down')">▼</div>
+        <div class="control-btn" style="visibility: hidden;"></div>
+        <div class="control-btn" id="actionBtn" ontouchstart="triggerAction()">EYLEM</div>
+        <div class="control-btn" ontouchstart="move('left')" ontouchend="stop('left')">◀</div>
+        <div class="control-btn" ontouchstart="move('right')" ontouchend="stop('right')">▶</div>
+    </div>
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const socket = io();
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const statusText = document.getElementById('status');
+
+        let players = {};
+        let myId = null;
+        let keys = {};
+
+        socket.on('connect', () => {
+            myId = socket.id;
+            statusText.innerText = "Bağlandın! Hareket etmek için ok tuşları veya butonları kullan.";
+        });
+
+        socket.on('playerJoined', (data) => { players = data; });
+        socket.on('playerMoved', (data) => { players = data; });
+        socket.on('playerLeft', (id) => { delete players[id]; });
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            if (['arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' '].includes(e.key.toLowerCase())) e.preventDefault();
+        });
+
+        window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+        function move(dir) { keys[dir === 'up' ? 'arrowup' : dir === 'down' ? 'arrowdown' : dir === 'left' ? 'arrowleft' : 'arrowright'] = true; }
+        function stop(dir) { keys[dir === 'up' ? 'arrowup' : dir === 'down' ? 'arrowdown' : dir === 'left' ? 'arrowleft' : 'arrowright'] = false; }
+        function triggerAction() { socket.emit('action'); }
+
+        setInterval(() => {
+            let dx = 0, dy = 0;
+            if (keys['arrowup'] || keys['w']) dy -= 4;
+            if (keys['arrowdown'] || keys['s']) dy += 4;
+            if (keys['arrowleft'] || keys['a']) dx -= 4;
+            if (keys['arrowright'] || keys['d']) dx += 4;
+            if (dx !== 0 || dy !== 0) socket.emit('move', { dx, dy });
+        }, 1000 / 60);
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            Object.values(players).forEach(p => {
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius || 15, 0, Math.PI * 2);
+                ctx.fillStyle = p.isKiller ? '#ef4444' : '#6366f1';
+                ctx.fill();
+                ctx.closePath();
+                ctx.fillStyle = '#ffffff';
+                ctx.font = '12px sans-serif';
+                ctx.textAlign = 'center';
+                ctx.fillText(p.isKiller ? 'KATİL' : 'OYUNCU', p.x, p.y - 20);
+            });
+            requestAnimationFrame(draw);
+        }
+        draw();
+    </script>
+</body>
+</html>
